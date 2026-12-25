@@ -32,6 +32,11 @@ class TrendForecaster(BaseForecaster):
     In ``predict``, for a new time point :math:`t_*`, predicts :math:`f(t_*)`,
     where :math:`f` is the function as fitted above in ``fit``.
 
+    The forecaster retains the target history to support arbitrary regressors.
+    Calling ``update`` with ``update_params=True`` refits the trend on that history.
+    With ``update_params=False``, observations are retained for the next refit
+    but the fitted regression coefficients stay unchanged.
+
     Default for ``regressor`` is linear regression = ``sklearn`` ``LinearRegression``,
     with default parameters.
 
@@ -96,6 +101,7 @@ class TrendForecaster(BaseForecaster):
         -------
         self : returns an instance of self.
         """
+        self._cur_y = y.copy()
         if self.regressor is None:
             self.regressor_ = LinearRegression(fit_intercept=True)
         else:
@@ -111,6 +117,16 @@ class TrendForecaster(BaseForecaster):
 
         # fit regressor
         self.regressor_.fit(X_sklearn, y.iloc[:, 0])
+        return self
+
+    def _update(self, y, X=None, update_params=True):
+        """Retain new observations and optionally refit the trend."""
+        from sktime.datatypes import update_data
+
+        history = update_data(self._cur_y, y)
+        if update_params:
+            return self._fit(history, X=None, fh=None)
+        self._cur_y = history
         return self
 
     def _predict(self, fh=None, X=None):

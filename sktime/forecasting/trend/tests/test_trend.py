@@ -335,3 +335,26 @@ def test_polynomial_trend_predict_interval_long_series():
 
     pred_int = forecaster.predict_interval(fh=fh, coverage=0.9)
     assert np.all(np.isfinite(pred_int.to_numpy()))
+
+
+@pytest.mark.skipif(
+    not run_test_for_class(TrendForecaster),
+    reason="run test only if softdeps are present and incrementally (if requested)",
+)
+@pytest.mark.parametrize("custom_regressor", [False, True])
+def test_trend_update_matches_refit(custom_regressor):
+    """A subsequent refit must include data from cutoff-only updates."""
+    from sklearn.linear_model import Ridge
+
+    y = load_airline()
+    regressor = Ridge() if custom_regressor else None
+    model = TrendForecaster(regressor).fit(y.iloc[:100], fh=[1, 3])
+    original = model.regressor_.coef_.copy()
+    model.update(y.iloc[100:120], update_params=False)
+    np.testing.assert_array_equal(model.regressor_.coef_, original)
+    assert model.predict().index[0] == y.index[120]
+
+    for start, stop in [(120, 130), (130, 140)]:
+        model.update(y.iloc[start:stop])
+        reference = TrendForecaster(regressor).fit(y.iloc[:stop], fh=[1, 3])
+        pd.testing.assert_series_equal(model.predict(), reference.predict())
